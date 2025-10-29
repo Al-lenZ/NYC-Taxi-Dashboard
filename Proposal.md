@@ -7,35 +7,46 @@
   * TODO@andrew.cmu.edu
   * TODO@andrew.cmu.edu
 
-Taxi trips often encode rich insights that could inform us about various aspects of the complex urban environment, from economic activities to human behavior, and from transportation policies to civil engineering.
-We want to use the NYC Taxi & Limousine Commission (TLC) trip record data to answer a set of questions about how New York moves: **when do trips happen, where do they concentrate, how much do people actually pay (and tip), and whether we can predict the cost and timing of a ride from what we know at pickup.** Our plan is to keep the scope real, build everything in a Streamlit app, and lean on a couple of sensible outside datasets (mainly weather and geography) to give the numbers some context.
+Taxi trips often encode rich insights that could inform us about various aspects of the complex urban environment, from economic activities to human behavior, and from transportation policies to civil engineering. Therefore we aimed to find a dataset that 1)contains sufficient entries to accurately represent the massive taxi routines, 2)publicly available, and 3)spans a large enough time window to exhibit temporal trend/development.
+
+We want to use the NYC Taxi & Limousine Commission (TLC) trip record data to answer a set of questions about how New York moves: when do trips happen, where do they concentrate, how much do people actually pay (and tip), and whether we can predict the cost and timing of a ride from what we know at pickup. Our plan is to keep the scope real, build everything in a Streamlit app, and lean on a couple of sensible outside datasets (mainly weather and geography) to give the numbers some context.
 
 ## Main Dataset
 
 The TLC publishes [monthly trip file](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page/) for Yellow and Green taxis, For-Hire Vehicles (FHV), and the High-Volume FHV services (e.g., Uber, Lyft). These files include pickup and drop-off timestamps, pickup/drop-off locations keyed by TLC “taxi zone” IDs, trip distance, and itemized fare components. The data are posted as Parquet files.
+
 Given the exceptional scale of the dataset, we will restrict the timeframe by which we analyze the dataset to ensure efficient processing and model evaluation.
 
 
 ## Augmenting Datasets
+
 The same TLC page links a Taxi Zone Lookup CSV (mapping LocationIDs to zone/borough names) and the Taxi Zone shapefile so we can actually put trips on a map.
-We’ll also add hourly weather (temperature, precipitation, snowfall, wind) for NYC, because weather obviously messes with both demand and travel time. We can pull this from [Meteostat](https://anvilproject.org/guides/content/creating-links/) using Python APIs and join on pickup timestamp floored to the hour.
+We’ll also add hourly weather (temperature, precipitation, snowfall, wind) for NYC, because weather obviously messes with both demand and travel time. We can pull this from Meteostat using Python APIs and join on pickup timestamp floored to the hour.
 
 ### Analysis
 
 We’re organizing the project around four parts that also map to four tabs in Streamlit.
-Temporal Analysis (When)
-We want to show the rhythms of the city: hourly/weekly seasonality in pickups, how trip duration shifts through the day, and whether 2025 looks different from 2024. We’ll compute pickup counts per hour, median trip distance/duration per hour, and then display time-of-week heatmaps (hour × weekday) so the “rush” jumps out visually. We’ll also group duration with regard to weather.
-Spatial Analysis (Where)
-We’ll build choropleth maps by taxi zone for pickups and drop-offs, plus an origin-destination matrix that shows the top flows between zone pairs. A corresponding line plot can illustrate the flows on the map. For travel time, we’ll color zones by median trip duration for trips leaving that zone, which effectively highlights bottleneck origins when the city clogs up.
-Economic Analysis (How Much)
-We’ll look at total_amount and its breakdown: base fare, surcharges, tolls, tips, and (in 2025) the CBD congestion fee. The first cut is simple distributions: what do people usually pay, how fat are the tails, and how do tips vary by payment type and hour. We’ll compare 2024 vs 2025 in the same zones/time windows to see if the congestion fee makes a difference.
-Prediction (What Next)
-We’ll try two supervised tasks: predict trip duration (or equivalently the drop-off timestamp) and predict total cost at pickup time. The features are: pickup timestamp, pickup/drop-off zone IDs, and weather. For modeling, we’ll start with baselines: linear regression for cost (on log-transformed total to tame the skew) and a regularized linear or Poisson regression for duration. Then we’ll try tree-based models (Gradient Boosted Trees like XGBoost/LightGBM) because they handle categorical interactions quite well once we encode zones.
 
+#### Temporal Analysis (When)
+
+We want to show the rhythms of the city: hourly/weekly seasonality in pickups, how trip duration shifts through the day, and whether 2025 looks different from 2024. We’ll compute pickup counts per hour, median trip distance/duration per hour, and then display time-of-week heatmaps (hour × weekday) so the “rush” jumps out visually. We’ll also group duration with regard to weather.
+
+#### Spatial Analysis (Where)
+
+We’ll build choropleth maps by taxi zone for pickups and drop-offs, plus an origin-destination matrix that shows the top flows between zone pairs. A corresponding line plot can illustrate the flows on the map. For travel time, we’ll color zones by median trip duration for trips leaving that zone, which effectively highlights bottleneck origins when the city clogs up.
+
+#### Economic Analysis (How Much)
+
+We’ll look at the total amount and its breakdown, such as base fare, surcharges, tolls, tips, and (in 2025) the CBD congestion fee, to check out what do people usually pay, how fat are the tails, and how tips vary by payment type and hour. We’ll compare 2024 vs 2025 in the same zones/time windows to see if the congestion fee makes a difference.
+
+
+#### Prediction (What Next)
+
+We’ll try two supervised tasks: predict trip duration (or equivalently the drop-off timestamp) and predict total cost at pickup time. The features include pickup timestamp, pickup/drop-off zone IDs, and weather. For modeling, we’ll start with baselines: linear regression for cost (on log-transformed total to tame the skew) and a regularized linear or Poisson regression for duration. Then we’ll try tree-based models (Gradient Boosted Trees like XGBoost/LightGBM) because they handle categorical interactions quite well once we encode zones.
 
 ### Visualization
 
-We’ll ship an app with four tabs named exactly after our four parts: Temporal, Spatial, Economic, and Prediction. On the first three, it’s mostly interactive filters on month(s), hour/day sliders, and zone selectors, feeding time series and maps. The Prediction tab will have a small form: select pickup time and zone, a destination zone, and the app will return a predicted total and expected drop-off time with a simple uncertainty band.
+We’ll ship an app with four tabs named exactly after our four parts: Temporal, Spatial, Economic, and Prediction. On the first three, there will be figures and maps with interactive filters on month(s), hour/day sliders, and zone selectors. The Prediction tab will have a small form to select pickup time, pickup zone, destination zone, and the app will return a predicted total and expected drop-off time with a simple uncertainty band.
 
 ### Conclusion
 
