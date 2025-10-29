@@ -3,15 +3,17 @@
 
 * **Team members**:
   * Contact person: TODO@andrew.cmu.edu
-  * TODO@andrew.cmu.edu
+  * xinyilu2@andrew.cmu.edu
   * TODO@andrew.cmu.edu
   * TODO@andrew.cmu.edu
 
 ## Work distribution
 
-Update towards the end of the project.
+Update towards the end of the project. Week1, finished project proposal
 
 ## Deliverables
+Project Proposal
+* TODO presentation slides
 
 ### Proposal
 
