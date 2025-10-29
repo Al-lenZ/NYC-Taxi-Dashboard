@@ -7,7 +7,7 @@
   * TODO@andrew.cmu.edu
   * TODO@andrew.cmu.edu
 
-Taxi trips often encode rich insights that could inform us about various aspects of the complex urban environment, from economic activities to human behavior, and from transportation policies to civil engineering. The Taxi & Limousine Commission (TLC) records data, which are now publicly available, provide rich and granular information on these trips with an extended time window, which will enable us to answer the following research questions:
+Taxi trips often encode rich insights that could inform us about various aspects of the complex urban environment, from economic activities to human behavior, and from transportation policies to civil engineering.
 We want to use the NYC Taxi & Limousine Commission (TLC) trip record data to answer a set of questions about how New York moves: **when do trips happen, where do they concentrate, how much do people actually pay (and tip), and whether we can predict the cost and timing of a ride from what we know at pickup.** Our plan is to keep the scope real, build everything in a Streamlit app, and lean on a couple of sensible outside datasets (mainly weather and geography) to give the numbers some context.
 
 ## Main Dataset
