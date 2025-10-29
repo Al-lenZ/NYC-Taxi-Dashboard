@@ -2,7 +2,7 @@
 
 **GitHub Repo URL**: TODO
 * **Team members**:
-  * Contact person: TODO@andrew.cmu.edu
+  * Contact person: allenzho@andrew.cmu.edu
   * xinyilu2@andrew.cmu.edu
   * TODO@andrew.cmu.edu
   * TODO@andrew.cmu.edu
