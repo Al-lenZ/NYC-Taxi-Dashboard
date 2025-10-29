@@ -1,6 +1,6 @@
 # Final Project Proposal-NYC Taxi Trips — When, Where, How Much, and What Next?
 
-**GitHub Repo URL**: [m/CMU-IDS-Fall-2025/final-project-f25-tlc-trip-team/blob/main](https://github.com/CMU-IDS-Fall-2025/final-project-f25-tlc-trip-team/edit/main)
+**GitHub Repo URL**: https://github.com/CMU-IDS-Fall-2025/final-project-f25-tlc-trip-team.git
 * **Team members**:
   * Contact person: allenzho@andrew.cmu.edu
   * xinyilu2@andrew.cmu.edu
