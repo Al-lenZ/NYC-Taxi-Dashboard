@@ -1,11 +1,6 @@
-# Final Project Proposal-NYC Taxi Trips — When, Where, How Much, and What Next?
+# NYC Taxi Trips — When, Where, How Much, and What Next?
 
 **GitHub Repo URL**: https://github.com/CMU-IDS-Fall-2025/final-project-f25-tlc-trip-team.git
-* **Team members**:
-  * Contact person: allenzho@andrew.cmu.edu
-  * xinyilu2@andrew.cmu.edu
-  * TODO@andrew.cmu.edu
-  * TODO@andrew.cmu.edu
 
 ## Motivation
 Taxi trips often encode rich insights that could inform us about various aspects of the complex urban environment, from economic activities to human behavior, and from transportation policies to civil engineering. Therefore we aimed to find a dataset that 1)contains sufficient entries to accurately represent the massive taxi routines, 2)publicly available, and 3)spans a large enough time window to exhibit temporal trend/development.
@@ -18,13 +13,13 @@ The TLC publishes [monthly trip file](https://www.nyc.gov/site/tlc/about/tlc-tri
 
 Given the exceptional scale of the dataset, we will restrict the timeframe by which we analyze the dataset to ensure efficient processing and model evaluation.
 
-
 ## Augmenting Datasets
 
 The same TLC page links a Taxi Zone Lookup CSV (mapping LocationIDs to zone/borough names) and the Taxi Zone shapefile so we can actually put trips on a map.
-We’ll also add hourly weather (temperature, precipitation, snowfall, wind) for NYC, because weather obviously messes with both demand and travel time. We can pull this from Meteostat using Python APIs and join on pickup timestamp floored to the hour.
 
-## Analysis
+We’ll also add hourly weather (temperature, precipitation, snowfall, wind) for NYC, because weather obviously messes with both demand and travel time. We can pull this from [Meteostat](https://dev.meteostat.net/bulk/) using Python APIs and join on pickup timestamp floored to the hour.
+
+## Research Questions and Analysis
 
 We’re organizing the project around four parts that also map to four tabs in Streamlit.
 
@@ -39,7 +34,6 @@ We’ll build choropleth maps by taxi zone for pickups and drop-offs, plus an or
 ### Economic Analysis (How Much)
 
 We’ll look at the total amount and its breakdown, such as base fare, surcharges, tolls, tips, and (in 2025) the CBD congestion fee, to check out what do people usually pay, how fat are the tails, and how tips vary by payment type and hour. We’ll compare 2024 vs 2025 in the same zones/time windows to see if the congestion fee makes a difference.
-
 
 ### Prediction (What Next)
 
