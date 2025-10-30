@@ -5,7 +5,7 @@
   * Contact person: allenzho@andrew.cmu.edu
   * xinyilu2@andrew.cmu.edu
   * xuehanzh@andrew.cmu.edu
-  * TODO@andrew.cmu.edu
+  * jerryy2@andrew.cmu.edu
 
 ## Work distribution
 
