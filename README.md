@@ -21,7 +21,7 @@ Project Proposal
 
 ### Sketches
 
-- [ ] Develop sketches/prototype of your project.
+- [x] Develop sketches/prototype of your project.
 
 ### Final deliverables
 
