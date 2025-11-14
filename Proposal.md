@@ -46,3 +46,33 @@ We’ll ship an app with four tabs named exactly after our four parts: Temporal,
 ## Conclusion
 
 We’re going to use the TLC trip records to show when and where New York rides happen, how the money breaks down (including the new congestion fee), and whether we can predict the price and timing of a ride based just on the pickup time, place, and weather. And we’ll package all of it into an interactive Streamlit app.
+
+## Sketches and Data Analysis
+
+Our first step was data cleaning. Our approach comprise of the following steps: First we removed missing values, or replace those with the column median for certain fields like the passenger count. Next new quantities were derived from the existing fields, including the trip duration, the avg speed, and whether the trip occured in a weekday. Weather data were also incorporated at this stage. Trip payment types were mapped to corresponding texts for better interepretability. Finally, we bounded most numerical columns with reasonable ranges to count for faulty entries or outliers. 
+
+We have also conducted substantial EDA. However, considering the size of the entire dataset, we sampled for 1 month of trip data for EDA and sketches. For instance, we have explored distributions of duration of trips, which appears to be a skewed distribution:
+
+![duration distribution](images/Duration%20Distribution.png)
+
+Or the distribution of different kinds of monetary amount:
+
+![money distribution](images/Money%20distribution.png)
+
+The majority of monetary amounts all under the $50 range, which is expected. 
+
+We have also investigated trip counts with respect to pick-up hours:
+
+![hourly pickup](images/Hourly%20pickup.png)
+
+For the auxillary weather data, we took a look at the effect of rain fall on different fields such as tip amount and trip duration:
+
+![rainfall_effect](images/rainfall_effect.png)
+
+This is rather interesting because tip amount has decreased in the presence of rainfall, whereas the average speed of the trip went up.
+
+Lastly we have also made explorations on the count of trips per TLC picup zone, and a heatmap of pickups by hour and weekdays:
+
+![pickup_zones](images/pickup%20zones.png)
+![heatmap](images/pickup%20hour%20heatmap.png)
+For more explorations we have made, please see the notebook. We are only showing a handful of them above.
