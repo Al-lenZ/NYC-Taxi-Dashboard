@@ -6,6 +6,7 @@ import pandas as pd
 import geopandas as gpd
 from meteostat import Point, Hourly
 from datetime import datetime
+import json
 
 DATA_DIR = Path('data')
 LOOKUPS_DIR = Path('lookups')
@@ -227,8 +228,13 @@ def load_data(start_date: pd.Timestamp, end_date: pd.Timestamp):
     return data
 
 # Streamlit Stuff
-
+st.set_page_config(page_title="TLC Trip Dashboard", layout="wide")
 st.header("NYC Taxi Trips Dashboard")
+page = st.sidebar.radio(
+    "Sections",
+    ["Pickup Hour Patterns", "Pickups by Zone"],
+)
+
 inds = list_files()
 months = pd.to_datetime(inds["month"], errors="coerce")
 min_date = months.min().to_period("M").to_timestamp()
@@ -267,38 +273,149 @@ with c3:
 
 df = load_data(start_date, end_date)
 
-# if df.empty:
-#     st.warning("No data loaded after load_data() — check your file filters.")
-#     st.stop()
 
 if "rainfall_mm" not in df.columns:
     df["rainfall_mm"] = 0.0
 
 df = df[(df["rainfall_mm"].fillna(0.0) >= rain_min) & (df["rainfall_mm"].fillna(0.0) <= rain_max)]
 
-
-agg = (
-    df.groupby("hour", as_index=False)
-      .agg(avg_trip_time_min=("duration_min", "mean"),
-           pickup_count=("hour", "size"))
-      .sort_values("hour")
-)
-
-chart = (
-    alt.Chart(agg)
-    .mark_bar()
-    .encode(
-        x=alt.X("hour:O", title="Pickup Hour", sort="ascending"),
-        y=alt.Y("avg_trip_time_min:Q", title="Avg Trip Time (min)"),
-        tooltip=[
-            alt.Tooltip("hour:O", title="Hour"),
-            alt.Tooltip("avg_trip_time_min:Q", title="Avg Trip (min)", format=".2f"),
-            alt.Tooltip("pickup_count:Q", title="Trip Count", format=","),
-        ],
+if page == "Pickup Hour Patterns":
+    st.header("Pickup Hourly Counts, Avg Trip Duration Integrated")
+    agg = (
+        df.groupby("hour", as_index=False)
+        .agg(avg_trip_time_min=("duration_min", "mean"),
+            pickup_count=("hour", "size"))
+        .sort_values("hour")
     )
-    .properties(height=420)
-)
 
-# median trip time
-rule = alt.Chart(agg).mark_rule(strokeDash=[4,4]).encode(y="median(avg_trip_time_min):Q")
-st.altair_chart(chart + rule, use_container_width=True)
+    chart = (
+        alt.Chart(agg)
+        .mark_bar()
+        .encode(
+            x=alt.X("hour:O", title="Pickup Hour", sort="ascending"),
+            y=alt.Y("avg_trip_time_min:Q", title="Avg Trip Time (min)"),
+            tooltip=[
+                alt.Tooltip("hour:O", title="Hour"),
+                alt.Tooltip("avg_trip_time_min:Q", title="Avg Trip (min)", format=".2f"),
+                alt.Tooltip("pickup_count:Q", title="Trip Count", format=","),
+            ],
+        )
+        .properties(height=420)
+    )
+
+    # median trip time
+    rule = alt.Chart(agg).mark_rule(strokeDash=[4,4]).encode(y="median(avg_trip_time_min):Q")
+    st.altair_chart(chart + rule, use_container_width=True)
+
+# section 2: Spatial analysis
+if page == "Pickups by Zone":
+    st.header("Pickups and Tip Amounts by Zone")
+
+    if df.empty:
+        st.info("No trips for the current filters.")
+    else:
+        @st.cache_data
+        def load_taxi_zones():
+            folder = LOOKUPS_DIR / "taxi_zones"
+
+            if not folder.exists():
+                return gpd.GeoDataFrame()
+
+            shp_files = list(folder.glob("*.shp"))
+            if not shp_files:
+                return gpd.GeoDataFrame()
+
+            path = shp_files[0]
+            zones = gpd.read_file(path)
+            if "LocationID" in zones.columns and "PULocationID" not in zones.columns:
+                zones = zones.rename(columns={"LocationID": "PULocationID"})
+
+            return zones
+
+        zones = load_taxi_zones()
+
+        if zones.empty:
+            st.error("Could not find a taxi zone boundary file.")
+        else:
+            agg_zone = (
+                df.groupby("PULocationID", as_index=False)
+                  .agg(
+                      pickup_count=("PULocationID", "size"),
+                      mean_tip=("tip_amount", "mean"),
+                  )
+            )
+
+            map_df = zones.merge(agg_zone, on="PULocationID", how="inner")
+
+            if map_df.empty:
+                st.info("No matching zones for current filters.")
+            else:
+                map_df = map_df.to_crs(epsg=4326) if map_df.crs else map_df
+                centroids = map_df.geometry.centroid
+                map_df["lon"] = centroids.x
+                map_df["lat"] = centroids.y
+
+                # For the following section, plot an ineractive map that shows pickup counts per zone
+                # however, does not support legends or color scales by tip amount
+                # can switch to the different version below if need, but that one does not have interaction
+                # --- begin interactive map
+                min_size = 10
+                max_size = 800
+                min_count = map_df["pickup_count"].min()
+                max_count = map_df["pickup_count"].max()
+
+                if max_count > min_count:
+                    map_df["size"] = map_df["pickup_count"].apply(
+                        lambda x: min_size
+                        + (x - min_count) / (max_count - min_count) * (max_size - min_size)
+                    )
+                else:
+                    map_df["size"] = (min_size + max_size) / 2
+
+                st.map(map_df, size="size", use_container_width=True)
+                # --- end interactive map
+
+                # --- Non-interactive, but with ave tip amounts map
+                # geojson = alt.Data(values=json.loads(map_df.to_json()))
+
+                # tooltip_fields = [
+                #     alt.Tooltip("pickup_count:Q", title="Pickup count", format=","),
+                #     alt.Tooltip("mean_tip:Q", title="Avg tip ($)", format=".2f"),
+                # ]
+                # if "zone" in map_df.columns:
+                #     tooltip_fields.insert(0, alt.Tooltip("zone:N", title="Zone"))
+                # if "borough" in map_df.columns:
+                #     tooltip_fields.insert(1, alt.Tooltip("borough:N", title="Borough"))
+
+                # base = (
+                #     alt.Chart(geojson)
+                #     .mark_geoshape(fill="#f5f5f5", stroke="#cccccc")
+                #     .encode()
+                #     .project("mercator")
+                # )
+
+                # points = (
+                #     alt.Chart(map_df)
+                #     .mark_circle(opacity=0.8)
+                #     .encode(
+                #         longitude="lon:Q",
+                #         latitude="lat:Q",
+                #         size=alt.Size(
+                #             "pickup_count:Q",
+                #             title="Pickup count",
+                #             scale=alt.Scale(type="sqrt", range=[20, 1000]),
+                #             legend=alt.Legend(
+                #                 title="Pickup count",
+                #                 symbolFillColor="#555555",
+                #                 symbolStrokeColor="white"),
+                #         ),
+                #         color=alt.Color(
+                #             "mean_tip:Q",
+                #             title="Avg tip ($)",
+                #             scale=alt.Scale(scheme="viridis"),
+                #         ),
+                #         tooltip=tooltip_fields,
+                #     )
+                # )
+                # map_chart = (base + points).properties(height=550)
+                # st.altair_chart(map_chart, use_container_width=True)
