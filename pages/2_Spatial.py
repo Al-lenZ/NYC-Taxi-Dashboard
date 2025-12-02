@@ -1,5 +1,8 @@
 import pandas as pd
 import streamlit as st
+from streamlit.components.v1 import html
+import geopandas as gpd
+import pydeck as p
 
 from data_loader import (
     SUPPORTED_TAXI_TYPES,
@@ -45,10 +48,13 @@ if df.empty:
     st.info("No trips for the current filters.")
 else:
     zones = load_taxi_zones()
-
     if zones.empty:
         st.error("Could not find a taxi zone boundary file.")
     else:
+        # Ensure zone geometries are in EPSG:4326 once up front
+        if zones.crs and zones.crs.to_epsg() != 4326:
+            zones = zones.to_crs(epsg=4326)
+
         agg_zone = (
             df.groupby("PULocationID", as_index=False)
             .agg(
@@ -62,6 +68,7 @@ else:
         if map_df.empty:
             st.info("No matching zones for current filters.")
         else:
+            st.subheader("Pickup Counts by Zone")
             map_df = map_df.to_crs(epsg=4326) if map_df.crs else map_df
             centroids = map_df.geometry.centroid
             map_df["lon"] = centroids.x
@@ -82,10 +89,119 @@ else:
 
             st.map(map_df, size="size", use_container_width=True)
 
-st.markdown(
-    """
-    TODOs from the proposal:
-    - Add pickup/drop-off choropleths and an origin-destination flow view by zone.
-    - Show median duration by origin zone to highlight slow corridors.
-    """
-)
+            st.subheader("Pickup Choropleth")
+            pickups_map = map_df.explore(
+                column="pickup_count",
+                legend=True,
+                tooltip=["PULocationID", "pickup_count", "mean_tip"],
+                popup=True,
+                style_kwds=dict(color="black"),
+                cmap="YlOrRd",
+            )
+            # Render the folium map as HTML
+            html(pickups_map._repr_html_(), height=600)
+            st.subheader("Median Duration by Origin Zone")
+            dur = (
+                df.groupby("PULocationID", as_index=False)
+                .agg(median_duration=("duration_min", "median"))
+            )
+            dur_map = zones.merge(dur, on="PULocationID", how="inner")
+
+            duration_choro = dur_map.explore(
+                column="median_duration",
+                legend=True,
+                tooltip=["PULocationID", "median_duration"],
+                popup=True,
+                cmap="PuBuGn",
+            )
+            html(duration_choro._repr_html_(), height=600)
+
+            st.subheader("Origin-Destination Flows by Zone")
+
+            od = (
+                df.groupby(["PULocationID", "DOLocationID"], as_index=False)
+                .agg(flow_count=("PULocationID", "size"))
+                .sort_values("flow_count", ascending=False)
+                .head(300)
+            )
+
+            od_map = od.merge(
+                zones[["PULocationID", "geometry"]], on="PULocationID"
+            )
+            od_map = od_map.merge(
+                zones.rename(columns={"PULocationID": "DOLocationID"})[
+                    ["DOLocationID", "geometry"]
+                ],
+                on="DOLocationID",
+                suffixes=("_o", "_d"),
+            )
+
+            od_map["lon_o"] = od_map["geometry_o"].apply(lambda g: g.centroid.x)
+            od_map["lat_o"] = od_map["geometry_o"].apply(lambda g: g.centroid.y)
+            od_map["lon_d"] = od_map["geometry_d"].apply(lambda g: g.centroid.x)
+            od_map["lat_d"] = od_map["geometry_d"].apply(lambda g: g.centroid.y)
+
+
+            w_min, w_max = 1, 12
+            fmin, fmax = od_map["flow_count"].min(), od_map["flow_count"].max()
+            if fmax > fmin:
+                od_map["width"] = od_map["flow_count"].apply(
+                    lambda x: w_min + (x - fmin) / (fmax - fmin) * (w_max - w_min)
+                )
+            else:
+                od_map["width"] = (w_min + w_max) / 2
+
+            od_vis = od_map[[
+                "lon_o",
+                "lat_o",
+                "lon_d",
+                "lat_d",
+                "flow_count",
+                "PULocationID",
+                "DOLocationID",
+                "width",
+            ]].copy()
+            mid_lat = (od_map["lat_o"].mean() + od_map["lat_d"].mean()) / 2
+            mid_lon = (od_map["lon_o"].mean() + od_map["lon_d"].mean()) / 2
+
+            view_state = p.ViewState(
+                latitude=mid_lat,
+                longitude=mid_lon,
+                zoom=11,
+                bearing=0,
+                pitch=45,
+            )
+
+            arc_layer = p.Layer(
+                "ArcLayer",
+                data=od_vis,
+                get_source_position="[lon_o, lat_o]",
+                get_target_position="[lon_d, lat_d]",
+                get_source_color="[255, 140, 0, 160]",
+                get_target_color="[255, 0, 0, 160]",
+                get_width="width",
+                pickable=True,
+                auto_highlight=True,
+            )
+
+            scatter_layer = p.Layer(
+                "ScatterplotLayer",
+                data=od_vis,
+                get_position="[lon_o, lat_o]",
+                get_radius=50,
+                get_fill_color="[255, 0, 0, 160]",
+            )
+
+            tooltip = {
+                "text": "From {PULocationID} → {DOLocationID}\nTrips: {flow_count}"
+            }
+
+            deck = p.Deck(
+                layers=[arc_layer, scatter_layer],
+                initial_view_state=view_state,
+                tooltip=tooltip,
+                map_provider="carto",
+                map_style="light", 
+            )
+
+            st.pydeck_chart(deck)

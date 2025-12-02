@@ -85,11 +85,70 @@ else:
     rule = alt.Chart(agg).mark_rule(strokeDash=[4, 4]).encode(y="median(avg_trip_time_min):Q")
     st.altair_chart(chart + rule, use_container_width=True)
 
-st.markdown(
-    """
-    TODOs from the proposal:
-    - Add time-of-week heatmaps for pickups and median duration.
-    - Slice by weather conditions (hourly) without expanding beyond the 2024-01 to 2025-09 window.
-    - Compare 2024 vs 2025 patterns with shared filters across tabs.
-    """
-)
+    st.subheader("Weekly Patterns Heatmap")
+
+    df["weekday"] = df["pickup_datetime"].dt.day_name()
+    df["hour"] = df["pickup_datetime"].dt.hour
+
+    heat = (
+        df.groupby(["weekday", "hour"], as_index=False)
+        .agg(
+            pickup_count=("hour", "size"),
+            median_duration=("duration_min", "median"),
+        )
+    )
+
+    days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+    heat["weekday"] = pd.Categorical(heat["weekday"], categories=days, ordered=True)
+
+    heatmap = (
+        alt.Chart(heat)
+        .mark_rect()
+        .encode(
+            x=alt.X("hour:O", title="Hour of Day"),
+            y=alt.Y("weekday:O", title="Day of Week"),
+            color=alt.Color("pickup_count:Q", title="Trip Count", scale=alt.Scale(scheme="goldred")),
+            tooltip=[
+                "weekday",
+                "hour",
+                alt.Tooltip("pickup_count:Q", format=","),
+                alt.Tooltip("median_duration:Q", format=".1f", title="Median Min"),
+            ],
+        )
+        .properties(height=350)
+    )
+
+    st.altair_chart(heatmap, use_container_width=True)
+
+
+    st.subheader("2024 vs 2025 Comparison")
+    df["year"] = df["pickup_datetime"].dt.year
+    df["year_month"] = df["pickup_datetime"].dt.to_period("M")
+
+    comp = (
+        df.groupby(["year", "year_month"], as_index=False)
+        .agg(n_trips=("pickup_datetime", "size"))
+    )
+
+    comp["month_label"] = comp["year_month"].astype(str)
+
+    compare_chart = (
+        alt.Chart(comp)
+        .mark_line(point=True)
+        .encode(
+            x=alt.X("month_label:O", title="Month"),
+            y=alt.Y("n_trips:Q", title="Trip Count"),
+            color=alt.Color("year:N", title="Year"),
+            tooltip=[
+                alt.Tooltip("year:N", title="Year"),
+                alt.Tooltip("month_label:O", title="Month"),
+                alt.Tooltip("n_trips:Q", title="Trip Count", format=","),
+            ],
+        )
+        .properties(height=350)
+    )
+
+    st.altair_chart(compare_chart, use_container_width=True)
+
+
+
