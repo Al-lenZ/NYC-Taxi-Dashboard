@@ -122,7 +122,7 @@ else:
                 df.groupby(["PULocationID", "DOLocationID"], as_index=False)
                 .agg(flow_count=("PULocationID", "size"))
                 .sort_values("flow_count", ascending=False)
-                .head(300)
+                .head(500)
             )
 
             od_map = od.merge(
