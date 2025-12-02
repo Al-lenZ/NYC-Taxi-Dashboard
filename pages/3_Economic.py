@@ -8,6 +8,8 @@ from data_loader import (
     load_trip_data,
 )
 
+st.set_page_config(page_title="TLC Trip Dashboard", layout="wide")
+
 st.title("Economic Analysis")
 st.markdown(
     "Fare, surcharge, and tipping patterns for Yellow/Green taxis (2024-01 to 2025-09)."
@@ -47,6 +49,6 @@ st.markdown(
     TODOs from the proposal:
     - Break down total_amount into fare, surcharges, tips, tolls.
     - Compare distributions (counts and shares) between 2024 and 2025 by zone/time window.
-    - Add tip patterns by payment type and pickup hour with shared filters.
+    - Add tip patterns by passenger count and pickup hour with shared filters.
     """
 )

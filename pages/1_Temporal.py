@@ -9,6 +9,8 @@ from data_loader import (
     load_trip_data,
 )
 
+st.set_page_config(page_title="TLC Trip Dashboard", layout="wide")
+
 st.title("Temporal Analysis")
 st.markdown(
     "Hourly and weekly rhythms for Yellow/Green taxis (2024-01 to 2025-09)."
@@ -149,6 +151,3 @@ else:
     )
 
     st.altair_chart(compare_chart, use_container_width=True)
-
-
-

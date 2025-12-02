@@ -75,7 +75,6 @@ def _clean_columns(df):
         "fare_amount",
         "tip_amount",
         "total_amount",
-        "payment_type",
     ]
     df = df.rename(columns=rename_dict)
     return df.reindex(columns=keep_columns)
@@ -100,20 +99,6 @@ def _handle_nan(df):
     return df
 
 
-def _clean_payment_type(df):
-    payment_map = {
-        0: "Flex Fare trip",
-        1: "Credit card",
-        2: "Cash",
-        3: "No charge",
-        4: "Dispute",
-        5: "Unknown",
-        6: "Voided trip",
-    }
-    df["payment_type"] = df["payment_type"].map(payment_map)
-    return df
-
-
 def _basic_clean(df):
     df = df[(df["trip_distance"] > 0) & (df["trip_distance"] < 40)]
     df = df[(df["duration_min"] > 1) & (df["duration_min"] < 120)]
@@ -123,57 +108,49 @@ def _basic_clean(df):
     df = df[(df["total_amount"] > 0)]
     df = df[(df["tip_amount"] >= 0)]
     df = df[df["dropoff_datetime"] > df["pickup_datetime"]]
-    df.fillna({"airport_fee": 0}, inplace=True)
     df = df.drop_duplicates(subset=["pickup_datetime", "dropoff_datetime", "PULocationID", "DOLocationID"])
-    df["weekday"] = df["pickup_datetime"].dt.day_name()
+    df["date"] = df["pickup_datetime"].dt.date
+    df["day_name"] = df["pickup_datetime"].dt.day_name()
     df["hour"] = df["pickup_datetime"].dt.hour
-    df["is_weekday"] = ~df["weekday"].isin(["Saturday", "Sunday"])
     return df
 
 
 def _add_weather_data(df):
-    """
-    Add hourly rainfall data from Meteostat API (NYC coordinates).
-    TODO: cache or pre-download to avoid repeated API calls when we finalize the weather feature.
-    """
-    try:
-        from meteostat import Hourly, Point
-    except Exception:
-        df = df.copy()
-        df["rainfall_mm"] = 0.0
-        return df
-
-    if "pickup_datetime" not in df.columns:
-        df = df.copy()
-        df["rainfall_mm"] = 0.0
-        return df
-
-    dt = pd.to_datetime(df["pickup_datetime"], errors="coerce")
-    non_null = dt.dropna()
-
-    if non_null.empty:
-        df = df.copy()
-        df["rainfall_mm"] = 0.0
-        return df
-
-    nyc = Point(40.7128, -74.0060)
-
     start = df["pickup_datetime"].min().floor("D")
     end = df["pickup_datetime"].max().ceil("D")
 
     if pd.isna(start) or pd.isna(end) or end < start:
-        df = df.copy()
         df["rainfall_mm"] = 0.0
         return df
 
-    weather = Hourly(nyc, start, end)
-    weather = weather.fetch()
+    weather_files = {
+        2024: DATA_DIR / "KNYC0-2024.csv",
+        2025: DATA_DIR / "KNYC0-2025.csv",
+    }
 
-    weather = weather[["prcp"]].reset_index()
-    weather.columns = ["datetime_hour", "rainfall_mm"]
+    frames = []
+    for year, path in weather_files.items():
+        if start.year <= year <= end.year and path.exists():
+            wf = pd.read_csv(path)
+            wf["datetime_hour"] = pd.to_datetime(
+                wf[["year", "month", "day", "hour"]], errors="coerce"
+            )
+            frames.append(wf[["datetime_hour", "prcp"]])
 
-    df["datetime_hour"] = df["pickup_datetime"].dt.floor("H")
+    if not frames:
+        df["rainfall_mm"] = 0.0
+        return df
+
+    weather = (
+        pd.concat(frames, ignore_index=True)
+        .dropna(subset=["datetime_hour"])
+        .query("datetime_hour >= @start and datetime_hour <= @end")
+        .rename(columns={"prcp": "rainfall_mm"})
+    )
+
+    df["datetime_hour"] = df["pickup_datetime"].dt.floor("h")
     df = df.merge(weather, on="datetime_hour", how="left")
+    df = df.drop(columns=["datetime_hour"])
     df["rainfall_mm"] = df["rainfall_mm"].fillna(0)
     return df
 
@@ -224,12 +201,9 @@ def load_trip_data(start_date, end_date, taxi_types="Both", include_weather=True
         df = _coerce_timestamps(df)
         df = _add_duration_and_speed(df)
         df = _handle_nan(df)
-        df = _clean_payment_type(df)
         df = _basic_clean(df)
         if include_weather:
             df = _add_weather_data(df)
-
-        df["pickup_date"] = df["pickup_datetime"].dt.date
         frames.append(df)
 
     if not frames:
@@ -238,7 +212,7 @@ def load_trip_data(start_date, end_date, taxi_types="Both", include_weather=True
     data = pd.concat(frames, ignore_index=True)
 
     d0, d1 = pd.to_datetime(start_date).date(), pd.to_datetime(end_date).date()
-    data = data[(data["pickup_date"] >= d0) & (data["pickup_date"] <= d1)].reset_index(drop=True)
+    data = data[(data["date"] >= d0) & (data["date"] <= d1)].reset_index(drop=True)
     return data
 
 

@@ -12,6 +12,8 @@ from data_loader import (
     load_trip_data,
 )
 
+st.set_page_config(page_title="TLC Trip Dashboard", layout="wide")
+
 st.title("Spatial Analysis")
 st.markdown(
     "Pickup intensity by zone for Yellow/Green taxis (2024-01 to 2025-09)."
@@ -201,7 +203,7 @@ else:
                 initial_view_state=view_state,
                 tooltip=tooltip,
                 map_provider="carto",
-                map_style="light", 
+                map_style="light",
             )
 
             st.pydeck_chart(deck)

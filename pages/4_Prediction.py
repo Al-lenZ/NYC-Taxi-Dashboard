@@ -8,6 +8,8 @@ from data_loader import (
     load_trip_data,
 )
 
+st.set_page_config(page_title="TLC Trip Dashboard", layout="wide")
+
 st.title("Prediction")
 st.markdown(
     "Baseline models for trip duration and total cost using pickup info only. "

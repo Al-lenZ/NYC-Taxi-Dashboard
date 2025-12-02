@@ -20,6 +20,7 @@ if files.empty:
 else:
     st.markdown("Available monthly files:")
     preview = files.copy()
+    preview["path"] = preview["path"].astype(str)
     preview["month"] = pd.to_datetime(preview["month"]).dt.strftime("%Y-%m")
     preview = preview.rename(
         columns={
@@ -34,5 +35,3 @@ st.markdown(
     f"Scoped date range: **{min_date.date()}** to **{max_date.date()}** "
     f"for taxi types {', '.join(SUPPORTED_TAXI_TYPES)}."
 )
-
-# TODO: add a lightweight data dictionary/reference section if needed.
