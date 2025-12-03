@@ -148,11 +148,11 @@ else:
     )
     st.altair_chart(tip_passenger_chart)
 
-st.markdown(
-    """
-    TODOs from the proposal:
-    - Break down total_amount into fare, surcharges, tips, tolls.
-    - Compare distributions (counts and shares) between 2024 and 2025 by zone/time window.
-    - Add tip patterns by passenger count and pickup hour with shared filters.
-    """
-)
+# st.markdown(
+#     """
+#     TODOs from the proposal:
+#     - Break down total_amount into fare, surcharges, tips, tolls.
+#     - Compare distributions (counts and shares) between 2024 and 2025 by zone/time window.
+#     - Add tip patterns by passenger count and pickup hour with shared filters.
+#     """
+# )
