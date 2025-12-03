@@ -28,7 +28,7 @@ with col1:
     taxi_choice = st.selectbox(
         "Taxi type",
         (*SUPPORTED_TAXI_TYPES, "Both"),
-        index=2,
+        index=1,
     )
 
 with col2:
@@ -57,68 +57,67 @@ else:
         if zones.crs and zones.crs.to_epsg() != 4326:
             zones = zones.to_crs(epsg=4326)
 
-        agg_zone = (
+        agg_pickups = (
             df.groupby("PULocationID", as_index=False)
             .agg(
                 pickup_count=("PULocationID", "size"),
                 mean_tip=("tip_amount", "mean"),
+                median_duration=("duration_min", "median"),
+                median_speed=("speed_mph", "median"),
             )
         )
 
-        map_df = zones.merge(agg_zone, on="PULocationID", how="inner")
-
+        map_df = zones.merge(agg_pickups, left_on="LocationID", right_on="PULocationID", how="inner").drop(columns=["PULocationID"])
         if map_df.empty:
             st.info("No matching zones for current filters.")
         else:
-            st.subheader("Pickup Counts by Zone")
-            map_df = map_df.to_crs(epsg=4326) if map_df.crs else map_df
-            centroids = map_df.geometry.centroid
-            map_df["lon"] = centroids.x
-            map_df["lat"] = centroids.y
-
-            min_size = 10
-            max_size = 800
-            min_count = map_df["pickup_count"].min()
-            max_count = map_df["pickup_count"].max()
-
-            if max_count > min_count:
-                map_df["size"] = map_df["pickup_count"].apply(
-                    lambda x: min_size
-                    + (x - min_count) / (max_count - min_count) * (max_size - min_size)
-                )
-            else:
-                map_df["size"] = (min_size + max_size) / 2
-
-            st.map(map_df, size="size", use_container_width=True)
-
-            st.subheader("Pickup Choropleth")
+            st.subheader("Pickup vs Drop-off Choropleths")
+            st.caption("Side-by-side counts by origin and destination zones.")
             pickups_map = map_df.explore(
                 column="pickup_count",
                 legend=True,
-                tooltip=["PULocationID", "pickup_count", "mean_tip"],
+                tooltip=["LocationID", "pickup_count"],
                 popup=True,
                 style_kwds=dict(color="black"),
                 cmap="YlOrRd",
+                tiles="CartoDB.Positron",
+                zoom_start=10,
             )
-            # Render the folium map as HTML
-            html(pickups_map._repr_html_(), height=600)
-            st.subheader("Median Duration by Origin Zone")
-            dur = (
-                df.groupby("PULocationID", as_index=False)
-                .agg(median_duration=("duration_min", "median"))
+            drop_agg = (
+                df.groupby("DOLocationID", as_index=False)
+                .agg(dropoff_count=("DOLocationID", "size"))
             )
-            dur_map = zones.merge(dur, on="PULocationID", how="inner")
-
-            duration_choro = dur_map.explore(
-                column="median_duration",
+            drop_map = zones.merge(drop_agg, left_on="LocationID", right_on="DOLocationID", how="inner").drop(columns=["DOLocationID"])
+            drop_choro = drop_map.explore(
+                column="dropoff_count",
                 legend=True,
-                tooltip=["PULocationID", "median_duration"],
+                tooltip=["LocationID", "dropoff_count"],
                 popup=True,
-                cmap="PuBuGn",
+                style_kwds=dict(color="black"),
+                cmap="YlOrRd",
+                tiles="CartoDB.Positron",
+                zoom_start=10,
             )
-            html(duration_choro._repr_html_(), height=600)
+            c_map1, c_map2 = st.columns(2)
+            with c_map1:
+                html(pickups_map._repr_html_(), height=400)
+            with c_map2:
+                html(drop_choro._repr_html_(), height=400)
+
+            st.subheader("Median Speed by Origin Zone")
+            st.caption("Median speed (mph) for trips leaving each pickup zone.")
+            speed_choro = map_df.explore(
+                column="median_speed",
+                legend=True,
+                tooltip=["LocationID", "median_speed"],
+                popup=True,
+                style_kwds=dict(color="black"),
+                cmap="YlGnBu",
+            )
+            html(speed_choro._repr_html_(), height=600)
 
             st.subheader("Origin-Destination Flows by Zone")
+            st.caption("Top 500 flows visualized: Arc width is proportional to trip count. Orange marks origins and red marks destinations.")
 
             od = (
                 df.groupby(["PULocationID", "DOLocationID"], as_index=False)
@@ -128,10 +127,13 @@ else:
             )
 
             od_map = od.merge(
-                zones[["PULocationID", "geometry"]], on="PULocationID"
+                zones.rename(columns={"LocationID": "PULocationID"})[
+                    ["PULocationID", "geometry"]
+                ],
+                on="PULocationID"
             )
             od_map = od_map.merge(
-                zones.rename(columns={"PULocationID": "DOLocationID"})[
+                zones.rename(columns={"LocationID": "DOLocationID"})[
                     ["DOLocationID", "geometry"]
                 ],
                 on="DOLocationID",
@@ -163,6 +165,9 @@ else:
                 "DOLocationID",
                 "width",
             ]].copy()
+            zone_lookup = zones.set_index("LocationID")["zone"].to_dict()
+            od_vis["from_zone"] = od_vis["PULocationID"].map(zone_lookup).fillna(od_vis["PULocationID"].astype(str))
+            od_vis["to_zone"] = od_vis["DOLocationID"].map(zone_lookup).fillna(od_vis["DOLocationID"].astype(str))
             mid_lat = (od_map["lat_o"].mean() + od_map["lat_d"].mean()) / 2
             mid_lon = (od_map["lon_o"].mean() + od_map["lon_d"].mean()) / 2
 
@@ -195,7 +200,7 @@ else:
             )
 
             tooltip = {
-                "text": "From {PULocationID} → {DOLocationID}\nTrips: {flow_count}"
+                "text": "{from_zone} → {to_zone}\nTrips: {flow_count}"
             }
 
             deck = p.Deck(
@@ -207,3 +212,23 @@ else:
             )
 
             st.pydeck_chart(deck)
+
+            st.subheader("Top 20 Origin-Destination Flows")
+            st.caption("Tabular view of the busiest 20 zone pairs by trip count.")
+
+            top_od = od.head(20).copy()
+            zone_lookup = (
+                zones.set_index("LocationID")[["zone", "borough"]]
+                .assign(label=lambda x: x["zone"] + ", " + x["borough"])
+                ["label"]
+                .to_dict()
+            )
+            top_od["From Zone"] = top_od["PULocationID"].map(zone_lookup).fillna(top_od["PULocationID"].astype(str))
+            top_od["To Zone"] = top_od["DOLocationID"].map(zone_lookup).fillna(top_od["DOLocationID"].astype(str))
+
+            top_od = top_od.rename(columns={"flow_count": "Trips"})
+            st.dataframe(
+                top_od[["From Zone", "To Zone", "Trips"]],
+                use_container_width=True,
+                hide_index=True,
+            )

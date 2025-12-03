@@ -1,4 +1,3 @@
-from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -15,13 +14,9 @@ SUPPORTED_TAXI_TYPES = ("Yellow", "Green")
 
 
 def _month_from_file(path):
-    try:
-        parts = path.stem.split("_")
-        month = parts[-1]
-        return pd.to_datetime(month[:7] + "-01", format="%Y-%m-%d", errors="coerce")
-    except Exception:
-        return None
-
+    parts = path.stem.split("_")
+    month = parts[-1]
+    return month[:7]
 
 def list_data_files():
     files = sorted(DATA_DIR.glob("*.parquet"))
@@ -43,8 +38,36 @@ def list_data_files():
     return df
 
 
-def available_date_bounds(file_index=None):
-    index = file_index if file_index is not None else list_data_files()
+def _parquet_columns_for_taxi_type(taxi_type):
+    common = [
+        "PULocationID",
+        "DOLocationID",
+        "passenger_count",
+        "trip_distance",
+        "fare_amount",
+        "tip_amount",
+        "total_amount",
+    ]
+    if taxi_type == "Yellow":
+        return ["tpep_pickup_datetime", "tpep_dropoff_datetime", *common]
+    else:
+        return ["lpep_pickup_datetime", "lpep_dropoff_datetime", *common]
+
+
+def _read_trip_file(path, taxi_type):
+    cols = _parquet_columns_for_taxi_type(taxi_type)
+    df = pd.read_parquet(path, columns=cols)
+
+    rename_dict = {
+        "tpep_pickup_datetime": "pickup_datetime",
+        "tpep_dropoff_datetime": "dropoff_datetime",
+        "lpep_pickup_datetime": "pickup_datetime",
+        "lpep_dropoff_datetime": "dropoff_datetime",
+    }
+    return df.rename(columns=rename_dict)
+
+
+def available_date_bounds(index):
     if index.empty:
         return MIN_DATE, MAX_DATE
 
@@ -56,28 +79,6 @@ def available_date_bounds(file_index=None):
     min_date = max(min_date, MIN_DATE)
     max_date = min(max_date, MAX_DATE)
     return min_date, max_date
-
-
-def _clean_columns(df):
-    rename_dict = {
-        "tpep_pickup_datetime": "pickup_datetime",
-        "tpep_dropoff_datetime": "dropoff_datetime",
-        "lpep_pickup_datetime": "pickup_datetime",
-        "lpep_dropoff_datetime": "dropoff_datetime",
-    }
-    keep_columns = [
-        "PULocationID",
-        "DOLocationID",
-        "pickup_datetime",
-        "dropoff_datetime",
-        "passenger_count",
-        "trip_distance",
-        "fare_amount",
-        "tip_amount",
-        "total_amount",
-    ]
-    df = df.rename(columns=rename_dict)
-    return df.reindex(columns=keep_columns)
 
 
 def _coerce_timestamps(df):
@@ -95,7 +96,7 @@ def _add_duration_and_speed(df):
 
 def _handle_nan(df):
     df = df.dropna(subset=["pickup_datetime", "dropoff_datetime", "PULocationID", "DOLocationID"])
-    df["passenger_count"] = df["passenger_count"].fillna(df["passenger_count"].median())
+    df["passenger_count"] = df["passenger_count"].fillna(1).astype(int)
     return df
 
 
@@ -192,12 +193,7 @@ def load_trip_data(start_date, end_date, taxi_types="Both", include_weather=True
 
     frames = []
     for _, row in chosen.iterrows():
-        df = pd.read_parquet(row["path"])
-
-        if "taxi_type" not in df.columns:
-            df["taxi_type"] = row["taxi_type"]
-
-        df = _clean_columns(df)
+        df = _read_trip_file(row["path"], row["taxi_type"])
         df = _coerce_timestamps(df)
         df = _add_duration_and_speed(df)
         df = _handle_nan(df)
@@ -228,7 +224,5 @@ def load_taxi_zones():
 
     path = shp_files[0]
     zones = gpd.read_file(path)
-    if "LocationID" in zones.columns and "PULocationID" not in zones.columns:
-        zones = zones.rename(columns={"LocationID": "PULocationID"})
 
     return zones

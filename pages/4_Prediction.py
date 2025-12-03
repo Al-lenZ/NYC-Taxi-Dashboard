@@ -19,18 +19,18 @@ MODELS_DIR = Path("models")
 def load_models():
     """Load trained prediction models."""
     models = {}
-    
+
     duration_path = MODELS_DIR / "duration_model.pkl"
     fare_path = MODELS_DIR / "fare_model.pkl"
-    
+
     if duration_path.exists():
         with open(duration_path, 'rb') as f:
             models['duration'] = pickle.load(f)
-    
+
     if fare_path.exists():
         with open(fare_path, 'rb') as f:
             models['fare'] = pickle.load(f)
-    
+
     return models
 
 
@@ -38,12 +38,12 @@ def predict_trip(models, pu_location, do_location, pickup_time, passenger_count,
     """Make predictions for a trip."""
     if not models:
         return None, None
-    
+
     # Prepare features
     hour = pickup_time.hour
     day_of_week = pickup_time.weekday()
     month = pickup_time.month
-    
+
     features_dict = {
         'PULocationID': pu_location,
         'DOLocationID': do_location,
@@ -53,20 +53,20 @@ def predict_trip(models, pu_location, do_location, pickup_time, passenger_count,
         'passenger_count': passenger_count,
         'rainfall_mm': rainfall
     }
-    
+
     # Duration prediction
     duration_pred = None
     if 'duration' in models:
         X_duration = pd.DataFrame([features_dict])[models['duration']['features']]
         duration_pred = float(models['duration']['model'].predict(X_duration)[0])
-    
+
     # Fare prediction (remember to transform back from log)
     fare_pred = None
     if 'fare' in models:
         X_fare = pd.DataFrame([features_dict])[models['fare']['features']]
         fare_log = models['fare']['model'].predict(X_fare)[0]
         fare_pred = float(np.expm1(fare_log))
-    
+
     return duration_pred, fare_pred
 
 
@@ -75,7 +75,7 @@ st.title("Trip Prediction")
 st.markdown(
     """
     Predict trip duration and cost using **XGBoost** models trained on historical NYC taxi data.
-    
+
     **Models trained on**: Yellow taxi trips from January 2025
     """
 )
@@ -101,7 +101,7 @@ st.success(f"Loaded {len(models)} trained model(s)")
 zones_gdf = load_taxi_zones()
 if not zones_gdf.empty and 'zone' in zones_gdf.columns:
     zone_options = sorted(zones_gdf['zone'].unique())
-    zone_to_id = dict(zip(zones_gdf['zone'], zones_gdf['PULocationID']))
+    zone_to_id = dict(zip(zones_gdf['zone'], zones_gdf['LocationID']))
 else:
     # Fallback to numeric IDs
     zone_options = list(range(1, 264))
@@ -120,12 +120,12 @@ with col1:
         min_value=datetime(2024, 1, 1).date(),
         max_value=datetime(2025, 12, 31).date()
     )
-    
+
     pickup_time_input = st.time_input(
         "Pickup Time",
         value=datetime.now().time()
     )
-    
+
     pickup_datetime = datetime.combine(pickup_date, pickup_time_input)
 
 with col2:
@@ -138,7 +138,7 @@ with col2:
         pu_location_id = zone_to_id[pu_zone]
     else:
         pu_location_id = st.selectbox("Pickup Location ID", options=zone_options, index=0)
-    
+
     if isinstance(zone_options[0], str):
         do_zone = st.selectbox(
             "Dropoff Zone",
@@ -156,7 +156,7 @@ with col3:
         max_value=6,
         value=1
     )
-    
+
     rainfall = st.number_input(
         "Rainfall (mm)",
         min_value=0.0,
@@ -177,28 +177,28 @@ if st.button("Predict Trip", type="primary", use_container_width=True):
             passenger_count,
             rainfall
         )
-    
+
     if duration_pred is not None and fare_pred is not None:
         # Display results
         st.markdown("---")
         st.subheader("Prediction Results")
-        
+
         col1, col2, col3 = st.columns(3)
-        
+
         with col1:
             st.metric(
                 "Estimated Duration",
                 f"{duration_pred:.1f} min",
                 help="Predicted trip duration in minutes"
             )
-        
+
         with col2:
             st.metric(
                 "Estimated Cost",
                 f"${fare_pred:.2f}",
                 help="Predicted total amount"
             )
-        
+
         with col3:
             estimated_arrival = pickup_datetime + timedelta(minutes=duration_pred)
             st.metric(
@@ -206,18 +206,18 @@ if st.button("Predict Trip", type="primary", use_container_width=True):
                 estimated_arrival.strftime("%I:%M %p"),
                 help="Predicted arrival time"
             )
-        
+
         # Uncertainty bands (rough estimate: ±20% for demo)
         st.markdown("---")
         st.subheader("Prediction Confidence")
-        
+
         col1, col2 = st.columns(2)
-        
+
         with col1:
             st.markdown("**Duration Range (±20%)**")
             duration_lower = duration_pred * 0.8
             duration_upper = duration_pred * 1.2
-            
+
             fig = go.Figure()
             fig.add_trace(go.Bar(
                 x=['Lower', 'Predicted', 'Upper'],
@@ -232,12 +232,12 @@ if st.button("Predict Trip", type="primary", use_container_width=True):
                 height=300
             )
             st.plotly_chart(fig, use_container_width=True)
-        
+
         with col2:
             st.markdown("**Cost Range (±20%)**")
             fare_lower = fare_pred * 0.8
             fare_upper = fare_pred * 1.2
-            
+
             fig = go.Figure()
             fig.add_trace(go.Bar(
                 x=['Lower', 'Predicted', 'Upper'],
@@ -252,11 +252,11 @@ if st.button("Predict Trip", type="primary", use_container_width=True):
                 height=300
             )
             st.plotly_chart(fig, use_container_width=True)
-        
+
         # Trip summary
         st.markdown("---")
         st.subheader("Trip Summary")
-        
+
         if isinstance(zone_options[0], str):
             summary_text = f"""
             - **Route**: {pu_zone} → {do_zone}
@@ -275,25 +275,25 @@ if st.button("Predict Trip", type="primary", use_container_width=True):
             - **Estimated Duration**: {duration_pred:.1f} minutes ({duration_lower:.1f} - {duration_upper:.1f} min)
             - **Estimated Cost**: ${fare_pred:.2f} (${fare_lower:.2f} - ${fare_upper:.2f})
             """
-        
+
         st.markdown(summary_text)
 
 # Model info sidebar
 with st.sidebar:
     st.markdown("### Model Information")
-    
+
     if 'duration' in models:
         st.markdown("**Duration Model**")
         st.markdown("- Algorithm: XGBoost")
         st.markdown("- Target: Trip duration (minutes)")
         st.markdown(f"- Features: {len(models['duration']['features'])}")
-    
+
     if 'fare' in models:
         st.markdown("**Fare Model**")
         st.markdown("- Algorithm: XGBoost")
         st.markdown("- Target: Total amount (log-transformed)")
         st.markdown(f"- Features: {len(models['fare']['features'])}")
-    
+
     st.markdown("---")
     st.markdown("### Features Used")
     st.markdown("""

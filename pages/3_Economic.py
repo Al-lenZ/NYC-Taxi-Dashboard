@@ -25,7 +25,7 @@ with col1:
     taxi_choice = st.selectbox(
         "Taxi type",
         (*SUPPORTED_TAXI_TYPES, "Both"),
-        index=2,
+        index=1,
     )
 
 with col2:
@@ -51,7 +51,6 @@ else:
     # Calculate other charges
     df["other_charges"] = df["total_amount"] - df["fare_amount"] - df["tip_amount"]
     df["year"] = df["pickup_datetime"].dt.year
-    df["hour"] = df["pickup_datetime"].dt.hour
 
     st.subheader("2024 vs 2025 Comparison")
     year_comp = (
@@ -87,9 +86,9 @@ else:
                 alt.Tooltip("amount:Q", title="Amount ($)", format=".2f"),
             ],
         )
-        .properties(height=300, width=150)
+        .properties(height=300)
     )
-    st.altair_chart(compare_chart)
+    st.altair_chart(compare_chart, use_container_width=True)
 
     st.subheader("Tip Patterns by Pickup Hour")
     tip_hour = (
@@ -115,9 +114,9 @@ else:
                 alt.Tooltip("trip_count:Q", title="Trip Count", format=","),
             ],
         )
-        .properties(height=350, width=600)
+        .properties(height=350)
     )
-    st.altair_chart(tip_chart)
+    st.altair_chart(tip_chart, use_container_width=True)
 
     st.subheader("Tip Patterns by Passenger Count")
     tip_passenger = (
@@ -144,15 +143,6 @@ else:
                 alt.Tooltip("trip_count:Q", title="Trip Count", format=","),
             ],
         )
-        .properties(height=350, width=600)
+        .properties(height=350)
     )
-    st.altair_chart(tip_passenger_chart)
-
-# st.markdown(
-#     """
-#     TODOs from the proposal:
-#     - Break down total_amount into fare, surcharges, tips, tolls.
-#     - Compare distributions (counts and shares) between 2024 and 2025 by zone/time window.
-#     - Add tip patterns by passenger count and pickup hour with shared filters.
-#     """
-# )
+    st.altair_chart(tip_passenger_chart, use_container_width=True)

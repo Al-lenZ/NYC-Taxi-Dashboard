@@ -12,16 +12,14 @@ st.markdown(
     "Spatial, Economic, and Prediction pages."
 )
 
-files = list_data_files()
-min_date, max_date = available_date_bounds(files)
+preview = list_data_files()
+min_date, max_date = available_date_bounds(preview)
 
-if files.empty:
+if preview.empty:
     st.error("No Parquet trip files found in the data directory.")
 else:
     st.markdown("Available monthly files:")
-    preview = files.copy()
     preview["path"] = preview["path"].astype(str)
-    preview["month"] = pd.to_datetime(preview["month"]).dt.strftime("%Y-%m")
     preview = preview.rename(
         columns={
             "taxi_type": "Taxi type",

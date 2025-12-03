@@ -19,13 +19,13 @@ st.markdown(
 files = list_data_files()
 min_date, max_date = available_date_bounds(files)
 
-c1, c2, c3 = st.columns(3)
+c1, c2 = st.columns(2)
 
 with c1:
     taxi_choice = st.selectbox(
         "Taxi type",
         (*SUPPORTED_TAXI_TYPES, "Both"),
-        index=2,
+        index=1,
     )
 
 with c2:
@@ -41,26 +41,16 @@ with c2:
         start_date = pd.to_datetime(dr)
         end_date = start_date
 
-with c3:
-    rain_min, rain_max = st.slider(
-        "Rainfall Amount (mm)",
-        min_value=0.0,
-        max_value=20.0,
-        value=(0.0, 20.0),
-        step=0.1,
-    )
-
 df = load_trip_data(start_date, end_date, taxi_types=taxi_choice, include_weather=True)
 
 if "rainfall_mm" not in df.columns:
     df["rainfall_mm"] = 0.0
 
-df = df[(df["rainfall_mm"].fillna(0.0) >= rain_min) & (df["rainfall_mm"].fillna(0.0) <= rain_max)]
-
 if df.empty:
     st.info("No trips for the current filters.")
 else:
     st.subheader("Pickup Hour Patterns")
+    st.caption("Bars show mean trip duration by pickup hour for the current filters. Dashed line marks the median duration.")
     agg = (
         df.groupby("hour", as_index=False)
         .agg(
@@ -87,13 +77,11 @@ else:
     rule = alt.Chart(agg).mark_rule(strokeDash=[4, 4]).encode(y="median(avg_trip_time_min):Q")
     st.altair_chart(chart + rule, use_container_width=True)
 
-    st.subheader("Weekly Patterns Heatmap")
-
-    df["weekday"] = df["pickup_datetime"].dt.day_name()
-    df["hour"] = df["pickup_datetime"].dt.hour
+    st.subheader("Weekly Patterns Heatmaps")
+    st.caption("Left: trip counts by weekday/hour. Right: median trip duration (minutes).")
 
     heat = (
-        df.groupby(["weekday", "hour"], as_index=False)
+        df.groupby(["day_name", "hour"], as_index=False)
         .agg(
             pickup_count=("hour", "size"),
             median_duration=("duration_min", "median"),
@@ -101,17 +89,16 @@ else:
     )
 
     days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-    heat["weekday"] = pd.Categorical(heat["weekday"], categories=days, ordered=True)
 
-    heatmap = (
+    heatmap_counts = (
         alt.Chart(heat)
         .mark_rect()
         .encode(
             x=alt.X("hour:O", title="Hour of Day"),
-            y=alt.Y("weekday:O", title="Day of Week"),
+            y=alt.Y("day_name:O", title="Day of Week", sort=days),
             color=alt.Color("pickup_count:Q", title="Trip Count", scale=alt.Scale(scheme="goldred")),
             tooltip=[
-                "weekday",
+                "day_name",
                 "hour",
                 alt.Tooltip("pickup_count:Q", format=","),
                 alt.Tooltip("median_duration:Q", format=".1f", title="Median Min"),
@@ -120,10 +107,69 @@ else:
         .properties(height=350)
     )
 
-    st.altair_chart(heatmap, use_container_width=True)
+    heatmap_duration = (
+        alt.Chart(heat)
+        .mark_rect()
+        .encode(
+            x=alt.X("hour:O", title="Hour of Day"),
+            y=alt.Y("day_name:O", title="Day of Week", sort=days),
+            color=alt.Color("median_duration:Q", title="Median Duration (min)", scale=alt.Scale(scheme="blues")),
+            tooltip=[
+                "day_name",
+                "hour",
+                alt.Tooltip("pickup_count:Q", format=",", title="Trip Count"),
+                alt.Tooltip("median_duration:Q", format=".1f", title="Median Min"),
+            ],
+        )
+        .properties(height=350)
+    )
+
+    hc1, hc2 = st.columns(2)
+    with hc1:
+        st.altair_chart(heatmap_counts, use_container_width=True)
+    with hc2:
+        st.altair_chart(heatmap_duration, use_container_width=True)
+
+    st.subheader("Rainfall Impact on Trip Duration")
+    st.caption("Boxplots of trip duration by rainfall bucket.")
+    buckets = [-0.01, 0, 2, 5, float("inf")]
+    labels = ["0 mm", "0–2 mm", "2–5 mm", ">5 mm"]
+    df["rainfall_bucket"] = pd.cut(
+        df["rainfall_mm"],
+        bins=buckets,
+        labels=labels,
+        include_lowest=True,
+        right=True,
+    )
+    rain_data = df.dropna(subset=["rainfall_bucket"])
+    rain_summary = (
+        rain_data.groupby("rainfall_bucket", observed=True)
+        .agg(
+            trips=("duration_min", "size"),
+            median_duration_min=("duration_min", "median"),
+            q1_duration_min=("duration_min", lambda x: x.quantile(0.25)),
+            q3_duration_min=("duration_min", lambda x: x.quantile(0.75)),
+            mean_duration_min=("duration_min", "mean"),
+        )
+        .reset_index()
+    )
+    rain_summary[["median_duration_min", "mean_duration_min", "q1_duration_min", "q3_duration_min"]] = \
+        rain_summary[["median_duration_min", "mean_duration_min", "q1_duration_min", "q3_duration_min"]].round(2)
+    rain_table = rain_summary.rename(
+        columns={
+            "rainfall_bucket": "Rainfall",
+            "trips": "Trips",
+            "median_duration_min": "Median Duration (min)",
+            "q1_duration_min": "Q1 Duration (min)",
+            "q3_duration_min": "Q3 Duration (min)",
+            "mean_duration_min": "Mean Duration (min)",
+        }
+    ).reset_index(drop=True)
+    st.dataframe(rain_table, use_container_width=True, hide_index=True)
 
 
     st.subheader("2024 vs 2025 Comparison")
+    st.caption("Monthly trip counts by year for the current filters.")
     df["year"] = df["pickup_datetime"].dt.year
     df["year_month"] = df["pickup_datetime"].dt.to_period("M")
 
