@@ -264,7 +264,7 @@ if st.button("Predict Trip", type="primary", use_container_width=True):
             - **Passengers**: {passenger_count}
             - **Weather**: {"Rainy" if rainfall > 0 else "Clear"} ({rainfall} mm)
             - **Estimated Duration**: {duration_pred:.1f} minutes ({duration_lower:.1f} - {duration_upper:.1f} min)
-            - **Estimated Cost**: ${fare_pred:.2f} (${fare_lower:.2f} - ${fare_upper:.2f})
+            - **Estimated Cost**: \${fare_pred:.2f} (\${fare_lower:.2f} - \${fare_upper:.2f})
             """
         else:
             summary_text = f"""
@@ -273,7 +273,7 @@ if st.button("Predict Trip", type="primary", use_container_width=True):
             - **Passengers**: {passenger_count}
             - **Weather**: {"Rainy" if rainfall > 0 else "Clear"} ({rainfall} mm)
             - **Estimated Duration**: {duration_pred:.1f} minutes ({duration_lower:.1f} - {duration_upper:.1f} min)
-            - **Estimated Cost**: ${fare_pred:.2f} (${fare_lower:.2f} - ${fare_upper:.2f})
+            - **Estimated Cost**: \${fare_pred:.2f} (\${fare_lower:.2f} - \${fare_upper:.2f})
             """
 
         st.markdown(summary_text)
