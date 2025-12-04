@@ -43,9 +43,6 @@ with c2:
 
 df = load_trip_data(start_date, end_date, taxi_types=taxi_choice, include_weather=True)
 
-if "rainfall_mm" not in df.columns:
-    df["rainfall_mm"] = 0.0
-
 st.caption(f"Loaded {len(df):,} trips for the selected filters.")
 
 if df.empty:
@@ -133,7 +130,7 @@ else:
         st.altair_chart(heatmap_duration, use_container_width=True)
 
     st.subheader("Rainfall Impact on Trip Duration")
-    st.caption("Boxplots of trip duration by rainfall bucket.")
+    st.caption("Summary statistics of trip duration under different rainfall buckets.")
     buckets = [-0.01, 0, 2, 5, float("inf")]
     labels = ["0 mm", "0–2 mm", "2–5 mm", ">5 mm"]
     df["rainfall_bucket"] = pd.cut(
