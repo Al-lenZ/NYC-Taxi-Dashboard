@@ -1,15 +1,18 @@
-import pandas as pd
 import streamlit as st
 
-from data_loader import SUPPORTED_TAXI_TYPES, available_date_bounds, list_data_files
+from data_loader import available_date_bounds, list_data_files
 
 st.set_page_config(page_title="TLC Trip Dashboard", layout="wide")
 
 st.header("NYC Taxi Trips Dashboard")
 st.markdown(
-    "This Streamlit app follows the TLC proposal: Yellow and Green taxis only, "
-    "covering trips from 2024-01 through 2025-09. Use the sidebar to open the Temporal, "
-    "Spatial, Economic, and Prediction pages."
+    "Explore NYC TLC Yellow and Green taxi trips from 2024-01 through 2025-09. "
+    "We read monthly TLC Parquet files, clean trips (pickup/dropoff times, distance, fare/tip/total, passenger count), "
+    "and add hourly rainfall plus taxi zone boundaries for mapping."
+)
+st.markdown(
+    "Jump into the sidebar pages to see when rides happen (Temporal), where they start and end (Spatial), "
+    "how fares and tips break down (Economic), and try simple forecasts (Prediction)."
 )
 
 preview = list_data_files()
@@ -28,8 +31,4 @@ else:
         }
     )
     st.dataframe(preview, hide_index=True, use_container_width=True)
-
-st.markdown(
-    f"Scoped date range: **{min_date.date()}** to **{max_date.date()}** "
-    f"for taxi types {', '.join(SUPPORTED_TAXI_TYPES)}."
-)
+    st.markdown(f"Available date range: **{min_date.date()}** to **{max_date.date()}**.")
