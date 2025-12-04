@@ -1,6 +1,8 @@
 import altair as alt
+import numpy as np
 import pandas as pd
 import streamlit as st
+from scipy import stats
 
 from data_loader import (
     SUPPORTED_TAXI_TYPES,
@@ -25,7 +27,7 @@ with col1:
     taxi_choice = st.selectbox(
         "Taxi type",
         (*SUPPORTED_TAXI_TYPES, "Both"),
-        index=1,
+        index=2,
     )
 
 with col2:
@@ -48,75 +50,126 @@ st.caption(f"Loaded {len(df):,} trips for the selected filters.")
 if df.empty:
     st.info("No trips for the current filters.")
 else:
-    # Calculate other charges
     df["other_charges"] = df["total_amount"] - df["fare_amount"] - df["tip_amount"]
     df["year"] = df["pickup_datetime"].dt.year
+    df["hour"] = df["pickup_datetime"].dt.hour.astype(int)
 
-    st.subheader("2024 vs 2025 Comparison")
-    year_comp = (
-        df.groupby("year", as_index=False)
-        .agg(
-            avg_total=("total_amount", "mean"),
-            avg_fare=("fare_amount", "mean"),
-            avg_tip=("tip_amount", "mean"),
-            avg_other=("other_charges", "mean"),
-            trip_count=("year", "size"),
-        )
-    )
+    years_in_data = df["year"].unique()
+    has_2024 = 2024 in years_in_data
+    has_2025 = 2025 in years_in_data
 
-    comp_melted = year_comp.melt(
-        id_vars=["year"],
-        value_vars=["avg_total", "avg_fare", "avg_tip", "avg_other"],
-        var_name="metric",
-        value_name="amount"
-    )
-    comp_melted["metric"] = comp_melted["metric"].str.replace("avg_", "").str.capitalize()
-
-    compare_chart = (
-        alt.Chart(comp_melted)
-        .mark_bar()
-        .encode(
-            x=alt.X("year:N", title="Year"),
-            y=alt.Y("amount:Q", title="Average Amount ($)"),
-            color=alt.Color("metric:N", scale=alt.Scale(scheme="category10")),
-            column=alt.Column("metric:N", title=""),
-            tooltip=[
-                alt.Tooltip("year:N", title="Year"),
-                alt.Tooltip("metric:N", title="Metric"),
-                alt.Tooltip("amount:Q", title="Amount ($)", format=".2f"),
-            ],
-        )
-        .properties(height=300)
-    )
-    st.altair_chart(compare_chart, use_container_width=True)
+    if has_2024 and has_2025:
+        st.subheader("2024 vs 2025 Comparison")
+        
+        charts = []
+        metrics_map = {
+            "Total": "total_amount",
+            "Fare": "fare_amount",
+            "Tip": "tip_amount",
+            "Other": "other_charges"
+        }
+        
+        for metric, col_name in metrics_map.items():
+            metric_data = df[[col_name, "year"]].copy()
+            metric_data = metric_data[metric_data[col_name] >= 0]
+            
+            max_val = metric_data[col_name].quantile(0.95)
+            if pd.isna(max_val) or max_val <= 0:
+                max_val = metric_data[col_name].max()
+            
+            chart_parts = []
+            x_range = np.linspace(0, max_val, 200)
+            
+            for year, color in [(2024, "#1f77b4"), (2025, "#ff7f0e")]:
+                year_data = metric_data[metric_data["year"] == year][col_name].values
+                
+                if len(year_data) >= 2:
+                    try:
+                        kde = stats.gaussian_kde(year_data)
+                        density = kde(x_range)
+                        density = density / density.max()
+                        
+                        density_df = pd.DataFrame({
+                            "amount": x_range,
+                            "density": density
+                        })
+                        
+                        if year == 2024:
+                            chart = (
+                                alt.Chart(density_df)
+                                .transform_calculate(density="-datum.density")
+                                .mark_area(orient="horizontal", opacity=0.7)
+                                .encode(
+                                    y=alt.Y("amount:Q", title="Amount ($)" if metric == "Total" else ""),
+                                    x=alt.X("density:Q", title=None, axis=alt.Axis(labels=False, values=[0], grid=False, ticks=True)),
+                                    color=alt.value(color),
+                                )
+                            )
+                        else:
+                            chart = (
+                                alt.Chart(density_df)
+                                .mark_area(orient="horizontal", opacity=0.7)
+                                .encode(
+                                    y=alt.Y("amount:Q", title="Amount ($)" if metric == "Total" else ""),
+                                    x=alt.X("density:Q", title=None, axis=alt.Axis(labels=False, values=[0], grid=False, ticks=True)),
+                                    color=alt.value(color),
+                                )
+                            )
+                        chart_parts.append(chart)
+                    except:
+                        continue
+            
+            if chart_parts:
+                chart = alt.layer(*chart_parts).properties(height=300, width=150, title=metric).resolve_scale(x="shared", y="shared")
+                charts.append(chart)
+        
+        if charts:
+            violin_chart = alt.hconcat(*charts, spacing=20)
+            st.altair_chart(violin_chart)
 
     st.subheader("Tip Patterns by Pickup Hour")
+    
     tip_hour = (
         df.groupby("hour", as_index=False)
         .agg(
             avg_tip=("tip_amount", "mean"),
+            std_tip=("tip_amount", "std"),
             tip_rate=("tip_amount", lambda x: (x > 0).mean() * 100),
             trip_count=("hour", "size"),
         )
         .sort_values("hour")
     )
+    tip_hour["upper"] = tip_hour["avg_tip"] + tip_hour["std_tip"]
+    tip_hour["lower"] = tip_hour["avg_tip"] - tip_hour["std_tip"]
 
-    tip_chart = (
+    area = (
         alt.Chart(tip_hour)
-        .mark_line(point=True)
+        .mark_area(opacity=0.3, color="#1f77b4")
         .encode(
-            x=alt.X("hour:O", title="Pickup Hour", sort="ascending"),
+            x=alt.X("hour:Q", title="Pickup Hour", scale=alt.Scale(domain=[0, 23])),
+            y=alt.Y("lower:Q", title="Average Tip ($)"),
+            y2=alt.Y2("upper:Q"),
+        )
+    )
+    
+    line = (
+        alt.Chart(tip_hour)
+        .mark_line(point=True, color="#1f77b4")
+        .encode(
+            x=alt.X("hour:Q", title="Pickup Hour", scale=alt.Scale(domain=[0, 23])),
             y=alt.Y("avg_tip:Q", title="Average Tip ($)"),
             tooltip=[
-                alt.Tooltip("hour:O", title="Hour"),
+                alt.Tooltip("hour:Q", title="Hour", format=".0f"),
                 alt.Tooltip("avg_tip:Q", title="Avg Tip ($)", format=".2f"),
+                alt.Tooltip("std_tip:Q", title="Std Dev ($)", format=".2f"),
                 alt.Tooltip("tip_rate:Q", title="Tip Rate (%)", format=".1f"),
                 alt.Tooltip("trip_count:Q", title="Trip Count", format=","),
             ],
         )
-        .properties(height=350)
     )
-    st.altair_chart(tip_chart, use_container_width=True)
+    
+    tip_chart = (area + line).properties(height=350, width=600)
+    st.altair_chart(tip_chart)
 
     st.subheader("Tip Patterns by Passenger Count")
     tip_passenger = (
@@ -143,6 +196,7 @@ else:
                 alt.Tooltip("trip_count:Q", title="Trip Count", format=","),
             ],
         )
-        .properties(height=350)
+        .properties(height=350, width=600)
     )
-    st.altair_chart(tip_passenger_chart, use_container_width=True)
+    st.altair_chart(tip_passenger_chart)
+
