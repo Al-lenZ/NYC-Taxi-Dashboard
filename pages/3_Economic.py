@@ -27,7 +27,7 @@ with col1:
     taxi_choice = st.selectbox(
         "Taxi type",
         (*SUPPORTED_TAXI_TYPES, "Both"),
-        index=2,
+        index=1,
     )
 
 with col2:
@@ -60,7 +60,7 @@ else:
 
     if has_2024 and has_2025:
         st.subheader("2024 vs 2025 Comparison")
-        
+
         charts = []
         metrics_map = {
             "Total": "total_amount",
@@ -68,32 +68,32 @@ else:
             "Tip": "tip_amount",
             "Other": "other_charges"
         }
-        
+
         for metric, col_name in metrics_map.items():
             metric_data = df[[col_name, "year"]].copy()
             metric_data = metric_data[metric_data[col_name] >= 0]
-            
+
             max_val = metric_data[col_name].quantile(0.95)
             if pd.isna(max_val) or max_val <= 0:
                 max_val = metric_data[col_name].max()
-            
+
             chart_parts = []
             x_range = np.linspace(0, max_val, 200)
-            
+
             for year, color in [(2024, "#1f77b4"), (2025, "#ff7f0e")]:
                 year_data = metric_data[metric_data["year"] == year][col_name].values
-                
+
                 if len(year_data) >= 2:
                     try:
                         kde = stats.gaussian_kde(year_data)
                         density = kde(x_range)
                         density = density / density.max()
-                        
+
                         density_df = pd.DataFrame({
                             "amount": x_range,
                             "density": density
                         })
-                        
+
                         if year == 2024:
                             chart = (
                                 alt.Chart(density_df)
@@ -118,17 +118,17 @@ else:
                         chart_parts.append(chart)
                     except:
                         continue
-            
+
             if chart_parts:
-                chart = alt.layer(*chart_parts).properties(height=300, width=150, title=metric).resolve_scale(x="shared", y="shared")
+                chart = alt.layer(*chart_parts).properties(width=150, title=metric).resolve_scale(x="shared", y="shared")
                 charts.append(chart)
-        
+
         if charts:
-            violin_chart = alt.hconcat(*charts, spacing=20)
+            violin_chart = alt.hconcat(*charts, spacing=50)
             st.altair_chart(violin_chart)
 
     st.subheader("Tip Patterns by Pickup Hour")
-    
+
     tip_hour = (
         df.groupby("hour", as_index=False)
         .agg(
@@ -149,9 +149,10 @@ else:
             x=alt.X("hour:Q", title="Pickup Hour", scale=alt.Scale(domain=[0, 23])),
             y=alt.Y("lower:Q", title="Average Tip ($)"),
             y2=alt.Y2("upper:Q"),
+            tooltip=alt.value(None),
         )
     )
-    
+
     line = (
         alt.Chart(tip_hour)
         .mark_line(point=True, color="#1f77b4")
@@ -167,9 +168,8 @@ else:
             ],
         )
     )
-    
-    tip_chart = (area + line).properties(height=350, width=600)
-    st.altair_chart(tip_chart)
+
+    st.altair_chart(area + line, use_container_width=True)
 
     st.subheader("Tip Patterns by Passenger Count")
     tip_passenger = (
@@ -196,7 +196,5 @@ else:
                 alt.Tooltip("trip_count:Q", title="Trip Count", format=","),
             ],
         )
-        .properties(height=350, width=600)
     )
-    st.altair_chart(tip_passenger_chart)
-
+    st.altair_chart(tip_passenger_chart, use_container_width=True)

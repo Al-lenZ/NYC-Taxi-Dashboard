@@ -46,6 +46,8 @@ df = load_trip_data(start_date, end_date, taxi_types=taxi_choice, include_weathe
 if "rainfall_mm" not in df.columns:
     df["rainfall_mm"] = 0.0
 
+st.caption(f"Loaded {len(df):,} trips for the selected filters.")
+
 if df.empty:
     st.info("No trips for the current filters.")
 else:
